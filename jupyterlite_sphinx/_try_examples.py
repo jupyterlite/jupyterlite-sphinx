@@ -1,4 +1,5 @@
 import re
+from textwrap import dedent
 
 import nbformat as nbf
 from nbformat.v4 import new_code_cell, new_markdown_cell
@@ -60,21 +61,45 @@ def examples_to_notebook(input_lines, *, warning_text=None):
     output_lines = []
     inside_multiline_code_block = False
 
-    ignore_directives = [".. plot::", ".. only::"]
+    ignore_directives = (".. plot::", ".. only::")
     inside_ignore_directive = False
+    plot_lines = None
+
+    def append_inline_plot(lines):
+        source = dedent("\n".join(lines)).strip("\n")
+        # Only bare inline Python is supported, not options or doctest-form plots.
+        if not source or source.startswith((":", ">>>")):
+            return
+
+        if code_lines:
+            _append_code_cell_and_clear_lines(code_lines, output_lines, nb)
+        if md_lines:
+            _append_markdown_cell_and_clear_lines(md_lines, nb)
+        nb.cells.append(new_code_cell(source))
 
     for line in input_lines:
         line = line.rstrip("\n")
 
-        # Content underneath some directives should be ignored when generating notebook.
-        if any(line.startswith(directive) for directive in ignore_directives):
-            inside_ignore_directive = True
-            continue
+        if plot_lines is not None:
+            if not line.strip() or line[0].isspace():
+                plot_lines.append(line)
+                continue
+            append_inline_plot(plot_lines)
+            plot_lines = None
+
         if inside_ignore_directive:
             if line == "" or line[0].isspace():
                 continue
-            else:
-                inside_ignore_directive = False
+            inside_ignore_directive = False
+
+        if line.rstrip() == ".. plot::":
+            plot_lines = []
+            continue
+
+        # Ignore file-based plots and content underneath conditional directives.
+        if line.startswith(ignore_directives):
+            inside_ignore_directive = True
+            continue
 
         if line.startswith(">>>"):  # This is a code line.
             if output_lines:
@@ -103,6 +128,9 @@ def examples_to_notebook(input_lines, *, warning_text=None):
         else:
             # Anything else should be treated as markdown.
             md_lines.append(line)
+
+    if plot_lines is not None:
+        append_inline_plot(plot_lines)
 
     # After processing all lines, add pending markdown or code to the notebook if
     # any exists.
