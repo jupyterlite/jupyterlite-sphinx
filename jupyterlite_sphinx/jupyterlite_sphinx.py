@@ -5,7 +5,6 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
-from subprocess import CompletedProcess
 from typing import Any, ClassVar
 from urllib.parse import quote
 from uuid import uuid4
@@ -1177,10 +1176,8 @@ def jupyterlite_build(app: Sphinx, error):
 
         print(f"[jupyterlite-sphinx] Command: {command}")
         try:
-            completed_process: CompletedProcess[bytes] = subprocess.run(
-                command, cwd=app.srcdir, check=True, **kwargs
-            )
-        except subprocess.CalledProcessError:
+            subprocess.run(command, cwd=app.srcdir, check=True, **kwargs)
+        except subprocess.CalledProcessError as exc:
             if app.env.config.jupyterlite_silence:
                 print(
                     "[jupyterlite-sphinx] `jupyterlite build` failed but its"
@@ -1188,12 +1185,12 @@ def jupyterlite_build(app: Sphinx, error):
                 )
                 print(
                     f"{'-' * 15} stdout {'-' * 15}",
-                    completed_process.stdout.decode(),
+                    exc.stdout.decode(errors="replace"),
                     sep="\n",
                 )
                 print(
                     f"{'-' * 15} stderr {'-' * 15}",
-                    completed_process.stderr.decode(),
+                    exc.stderr.decode(errors="replace"),
                     sep="\n",
                 )
                 print(f"{'-' * 15} end output {'-' * 15}")
